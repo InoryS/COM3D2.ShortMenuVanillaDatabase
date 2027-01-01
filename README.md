@@ -26,11 +26,21 @@ Here is a diagram that illustrates the relation of SMVD in the code stream.
 
 On the very first load, SMVD will load all relevant arc files that contain menu files and will create it's database, this can take less than a minute on average. Once the database is complete, it saves a smart cache, very similar to the one in SML. Once the smart cache is built, database loads are nearly instant, less than 10 seconds in the worst cases.
 
-# Usage #
+## Installation and builds for 1.4.0
 
-1. Place the provided DLL from the release section into your `BepinEx/plugins` folder.
-2. Place the dll from https://github.com/JustAGuest4168/CM3D2.Toolkit/releases into the same directory.
-3. ???
-4. Profit, the first run will build a cache. Use with SML for best results!
+Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previous `COM3D2.ShortMenuVanillaDatabase.dll` when upgrading. Both editions use BepInEx 5.
 
-Please note, SMVD was built against version `COM 2.3.1` and `BepinEx 5.4.15` and you should be using these for best results. Version 2.5/3.0 of COM3D2 isn't supported since I don't know if it'll work and don't care to support it.
+| Game | Configuration | Release DLL under COM3D2.ShortMenuVanillaDatabase.Plugin/bin/Release |
+| --- | --- | --- |
+| COM3D2 2.x, Unity 5.6 | `COM3D2-Release` | `COM3D2/net35/COM3D2.ShortMenuVanillaDatabase.Plugin.dll` |
+| COM3D2.5 3.x, Unity 2022.3 | `COM3D25_UNITY_2022-Release` | `COM3D25/net48/COM3D25.ShortMenuVanillaDatabase.Plugin.dll` |
+
+Both editions need `CM3D2.Toolkit.Guest4168Branch.dll` in `BepInEx/plugins`. The game supplies Newtonsoft.Json. COM3D2 2.x also needs the .NET 3.5 Task Parallel Library in `BepInEx/plugins/System.Threading.dll`. ShortMenuLoader is optional.
+
+The first analysis builds `BepInEx/cache/ShortMenuVanillaDatabase.arcs.v3.json`. The cache keeps candidates per archive, so removing an override can restore the lower-priority entry. Startup checks UTC timestamps and sizes, reindexes changes, and skips writing a clean cache.
+
+Open `COM3D2.ShortMenuVanillaDatabase.Plugin.slnx` or run the following command from the repository root with the .NET 10 SDK or later. Set the game root properties to your own installations. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
+
+```powershell
+dotnet build COM3D2.ShortMenuVanillaDatabase.Plugin.slnx -c Release -p:COM3D2Root="D:/Games/COM3D2" -p:COM3D25Root="D:/Games/COM3D2_5"
+```
