@@ -16,60 +16,48 @@ namespace ShortMenuVanillaDatabase
 			MenusList = new List<MenuStub>();
 		}
 
+		private Dictionary<string, int> _byName;
+
+		private Dictionary<string, int> ByName
+		{
+			get
+			{
+				if (_byName == null)
+				{
+					_byName = new Dictionary<string, int>(MenusList.Count, StringComparer.OrdinalIgnoreCase);
+					for (var i = 0; i < MenusList.Count; i++) _byName.Add(MenusList[i].FileName, i);
+				}
+				return _byName;
+			}
+		}
+
 		public bool RemoveAllTracesOfArc(string arc)
 		{
-			var result1 = CachedLoadedAndDatedArcs.Remove(arc);
-			var result2 = MenusList.RemoveAll(menu => string.Equals(menu.SourceArc, arc, StringComparison.OrdinalIgnoreCase));
-
-			return result1 || result2 > 0;
+			_byName = null;
+			var removed = CachedLoadedAndDatedArcs.Remove(arc);
+			return MenusList.RemoveAll(menu => string.Equals(menu.SourceArc, arc, StringComparison.OrdinalIgnoreCase)) > 0 || removed;
 		}
 
 		public bool ShouldAddMenuFile(string filename, string sourceArc)
 		{
-			foreach (var curElement in MenusList)
-			{
-				if (!string.Equals(curElement.FileName, filename, StringComparison.OrdinalIgnoreCase))
-				{
-					continue;
-				}
-
-				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) < 0)
-				{
-					return false;
-				}
-			}
-
-			return true;
+			return !ByName.TryGetValue(filename, out var index)
+				|| ArcCompare.Instance.Compare(sourceArc, MenusList[index].SourceArc) >= 0;
 		}
 
 		public bool TryAddMenuFile(MenuStub cacheEntry, string sourceArc)
 		{
-			var leftoverCount = 0;
-
-			foreach (var curElement in MenusList.ToArray())
+			if (ByName.TryGetValue(cacheEntry.FileName, out var index))
 			{
-				if (!string.Equals(curElement.FileName, cacheEntry.FileName, StringComparison.OrdinalIgnoreCase))
-				{
-					continue;
-				}
-
-				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) >= 0)
-				{
-					MenusList.Remove(curElement);
-				}
-				else
-				{
-					leftoverCount++;
-				}
+				if (ArcCompare.Instance.Compare(sourceArc, MenusList[index].SourceArc) < 0) return false;
+				MenusList[index] = cacheEntry;
 			}
-
-			if (leftoverCount <= 0)
+			else
 			{
+				ByName.Add(cacheEntry.FileName, MenusList.Count);
 				MenusList.Add(cacheEntry);
-				return true;
 			}
-
-			return false;
+			cacheEntry.SourceArc = sourceArc;
+			return true;
 		}
 
 		public class MenuStub
