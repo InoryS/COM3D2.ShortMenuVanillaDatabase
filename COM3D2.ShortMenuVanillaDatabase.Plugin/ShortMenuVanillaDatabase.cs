@@ -11,7 +11,7 @@ namespace ShortMenuVanillaDatabase
 	[BepInPlugin("ShortMenuVanillaDatabase", "ShortMenuVanillaDatabase", PluginVersion)]
 	public class ShortMenuVanillaDatabase : BaseUnityPlugin
 	{
-		public const string PluginVersion = "1.4.0";
+		public const string PluginVersion = "1.4.1";
 		public static ShortMenuVanillaDatabase This;
 
 		public static ManualLogSource PLogger;
