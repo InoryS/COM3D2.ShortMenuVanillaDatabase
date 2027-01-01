@@ -27,7 +27,7 @@
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
     <Reference Include="Newtonsoft.Json" HintPath="$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll" Private="false" />
-    <Reference Include="CM3D2.Toolkit.Guest4168Branch" HintPath="$(PluginDir)/CM3D2.Toolkit.Guest4168Branch.dll" Private="false" />
+    <Reference Include="CM3D2.Toolkit.Guest4168Branch" ExternallyResolved="true" HintPath="$(PluginDir)/CM3D2.Toolkit.Guest4168Branch.dll" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
     <PackageReference Include="COM3D2.GameLibs" Version="2.46.1-r.0" IncludeAssets="compile" />
