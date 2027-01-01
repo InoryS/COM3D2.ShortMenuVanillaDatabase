@@ -27,7 +27,7 @@ namespace ShortMenuVanillaDatabase
 			if (_started) yield break;
 			_started = true;
 			var watch = Stopwatch.StartNew();
-			var linked = GameMain.Instance.CMSystem.CM3D2Path;
+			var linked = GameUty.IsEnabledCompatibilityMode ? GameMain.Instance.CMSystem.CM3D2Path : null;
 			var worker = Task.Factory.StartNew(() => Load(linked, watch));
 			while (!worker.IsCompleted) yield return null;
 			if (worker.IsFaulted || worker.IsCanceled)
@@ -122,7 +122,15 @@ namespace ShortMenuVanillaDatabase
 			var filesystem = new ArcFileSystem();
 			try
 			{
-				if (!filesystem.LoadArc(info.FullName)) throw new InvalidDataException("Could not load " + info.FullName);
+				if (!filesystem.LoadArc(info.FullName))
+				{
+					// Pending WARP patches have no standalone menu tree. The game converts them
+					// to WARC when mounted. A changed stamp or size will re-index that archive.
+					using (var reader = new BinaryReader(info.OpenRead()))
+					{
+						if (reader.ReadUInt32() != 0x70726177) throw new InvalidDataException("Could not load " + info.FullName);
+					}
+				}
 				foreach (var file in filesystem.Files.Values)
 				{
 					var name = file.Name;
