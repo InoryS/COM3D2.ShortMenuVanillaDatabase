@@ -26,7 +26,7 @@ Here is a diagram that illustrates the relation of SMVD in the code stream.
 
 On the very first load, SMVD will load all relevant arc files that contain menu files and will create it's database, this can take less than a minute on average. Once the database is complete, it saves a smart cache, very similar to the one in SML. Once the smart cache is built, database loads are nearly instant, less than 10 seconds in the worst cases.
 
-## Installation and builds for 1.4.0
+## Installation and builds for 1.4.1
 
 Choose one DLL for your game and place it in `BepInEx/plugins`. Remove the previous `COM3D2.ShortMenuVanillaDatabase.dll` when upgrading. Both editions use BepInEx 5.
 
@@ -39,8 +39,14 @@ Both editions need `CM3D2.Toolkit.Guest4168Branch.dll` in `BepInEx/plugins`. The
 
 The first analysis builds `BepInEx/cache/ShortMenuVanillaDatabase.arcs.v3.json`. The cache keeps candidates per archive, so removing an override can restore the lower-priority entry. Startup checks UTC timestamps and sizes, reindexes changes, and skips writing a clean cache.
 
-Open `COM3D2.ShortMenuVanillaDatabase.Plugin.slnx` or run the following command from the repository root with the .NET 10 SDK or later. Set the game root properties to your own installations. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
+Open `COM3D2.ShortMenuVanillaDatabase.Plugin.slnx` or run the following command from the repository root with the .NET 10 SDK or later. Set the game root properties to your own installations so `CM3D2.Toolkit.Guest4168Branch.dll` is read from `<game root>/BepInEx/plugins`, or pass `-p:ToolkitDir=<folder>` pointing at a folder that contains it. Newtonsoft.Json and the .NET 3.5 Task Parallel Library are compile-time NuGet references pinned to the assembly versions each Unity runtime ships, so they are never copied to the output. Each edition also has a `-Debug` configuration. Plain `Release` builds both editions.
 
 ```powershell
 dotnet build COM3D2.ShortMenuVanillaDatabase.Plugin.slnx -c Release -p:COM3D2Root="D:/Games/COM3D2" -p:COM3D25Root="D:/Games/COM3D2_5"
 ```
+
+## Automated builds and releases
+
+- Every push to `master`/`main` and every pull request runs the **Build** workflow. It builds both editions without a game installation and uploads `COM3D2.ShortMenuVanillaDatabase.Plugin.dll` and `COM3D25.ShortMenuVanillaDatabase.Plugin.dll` as artifacts. CI downloads `CM3D2.Toolkit.Guest4168Branch.dll` from its official GitHub release and verifies its SHA-256 (`.github/scripts/fetch_toolkit.py`).
+- Pushing a tag such as `v1.4.1` runs the **Release** workflow. The tag's base version must match `PluginVersion` in `ShortMenuVanillaDatabase.cs`; the workflow builds both editions and publishes a GitHub release with `COM3D2.ShortMenuVanillaDatabase.Plugin-<version>.zip` and `COM3D25.ShortMenuVanillaDatabase.Plugin-<version>.zip`. Release notes are rendered from `.github/release-notes/template.md` and the commits since the previous tag; add a hand-written `.github/release-notes/<tag>.md` to override them.
+- An existing tag can be re-published from the Actions tab with **Release → Run workflow**; enable `regenerate_notes` to overwrite a hand-edited release body.

@@ -8,6 +8,9 @@
     <RootNamespace>ShortMenuVanillaDatabase</RootNamespace>
     <PluginVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/ShortMenuVanillaDatabase.cs')), 'PluginVersion\s*=\s*&quot;([0-9.]+)&quot;').Groups[1].Value)</PluginVersion>
     <Version>$(PluginVersion)</Version>
+    <!-- Newtonsoft.Json 10.0.3 is a compile-only reference to the assembly the game already ships
+         (the plugin does not redistribute it), so its NuGet audit advisory does not apply here. -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
     <RestoreAdditionalProjectSources>https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
     <Game Condition="'$(TargetFramework)' == 'net35'">COM3D2</Game>
     <Game Condition="'$(TargetFramework)' == 'net48'">COM3D25</Game>
@@ -19,27 +22,35 @@
     <DefineConstants Condition="'$(BuildType)' == 'Debug'">$(DefineConstants);DEBUG</DefineConstants>
     <AssemblyName>$(Game).ShortMenuVanillaDatabase.Plugin</AssemblyName>
     <OutputPath>bin/$(BuildType)/$(Game)/</OutputPath>
+    <!-- CM3D2.Toolkit.Guest4168Branch is not published on NuGet. It is resolved from ToolkitDir,
+         which defaults to the game's BepInEx/plugins folder when COM3D2Root / COM3D25Root is set.
+         CI downloads the official release DLL into a local folder and passes -p:ToolkitDir=... -->
     <GameRoot Condition="'$(Game)' == 'COM3D2'">$(COM3D2Root)</GameRoot>
     <GameRoot Condition="'$(Game)' == 'COM3D25'">$(COM3D25Root)</GameRoot>
-    <PluginDir Condition="'$(PluginDir)' == ''">$(GameRoot)/BepInEx/plugins</PluginDir>
+    <PluginDir Condition="'$(PluginDir)' == '' and '$(GameRoot)' != ''">$(GameRoot)/BepInEx/plugins</PluginDir>
+    <ToolkitDir Condition="'$(ToolkitDir)' == ''">$(PluginDir)</ToolkitDir>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
-    <Reference Include="Newtonsoft.Json" HintPath="$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll" Private="false" />
-    <Reference Include="CM3D2.Toolkit.Guest4168Branch" ExternallyResolved="true" HintPath="$(PluginDir)/CM3D2.Toolkit.Guest4168Branch.dll" Private="false" />
+    <Reference Include="CM3D2.Toolkit.Guest4168Branch" ExternallyResolved="true" HintPath="$(ToolkitDir)/CM3D2.Toolkit.Guest4168Branch.dll" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
     <PackageReference Include="COM3D2.GameLibs" Version="2.46.1-r.0" IncludeAssets="compile" />
     <PackageReference Include="UnityEngine.Modules" Version="5.6.4" IncludeAssets="compile" />
-    <Reference Include="System.Threading" HintPath="$(PluginDir)/System.Threading.dll" Private="false" />
+    <!-- Compile against the same assembly versions the game supplies:
+         Newtonsoft.Json 10.0.0.0 and the .NET 3.5 TPL backport (System.Threading 1.0.2856.102) -->
+    <PackageReference Include="Newtonsoft.Json" Version="10.0.3" IncludeAssets="compile" />
+    <PackageReference Include="TaskParallelLibrary" Version="1.0.2856" IncludeAssets="compile" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="COM3D2.GameLibs" Version="3.46.1-r.0" IncludeAssets="compile" />
     <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" IncludeAssets="compile" />
+    <!-- Compile against the same assembly version the game supplies: Newtonsoft.Json 13.0.0.0 -->
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" IncludeAssets="compile" />
   </ItemGroup>
   <Target Name="ValidateBuild" BeforeTargets="BeforeBuild">
-    <Error Condition="!Exists('$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll')" Text="Set COM3D2Root and COM3D25Root to the corresponding game installations." />
+    <Error Condition="!Exists('$(ToolkitDir)/CM3D2.Toolkit.Guest4168Branch.dll')" Text="CM3D2.Toolkit.Guest4168Branch.dll not found in '$(ToolkitDir)'. Set ToolkitDir to a folder containing it, or set COM3D2Root / COM3D25Root to the game installations." />
     <Error Condition="'$(PluginVersion)' == ''" Text="Missing PluginVersion in ShortMenuVanillaDatabase.cs" />
     <Error Condition="'$(BuildType)' == '' or '$(Game)' == ''" Text="Unknown game configuration $(Configuration)" />
   </Target>

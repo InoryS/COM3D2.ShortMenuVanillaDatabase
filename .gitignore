@@ -362,3 +362,11 @@ MigrationBackup/
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
 /.idea/.idea.ShortMenuVanillaDatabase/.idea
+
+# CI / release artifacts
+/_deps/
+/_ci_tools/
+/dist/
+/release-notes.md
+__pycache__/
+*.pyc

@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [ "master", "main" ]
+  pull_request:
+    branches: [ "master", "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.x'
+
+      # CM3D2.Toolkit.Guest4168Branch 不在 NuGet 上：从官方 GitHub Release 下载并校验 SHA-256
+      # CM3D2.Toolkit.Guest4168Branch is not on NuGet: fetch the official release DLL and verify its hash
+      - name: Fetch CM3D2.Toolkit Reference
+        run: python3 .github/scripts/fetch_toolkit.py --output-dir _deps
+
+      - name: Build COM3D2 (Unity 5.6.4, net35)
+        run: dotnet build COM3D2.ShortMenuVanillaDatabase.Plugin.slnx -c COM3D2-Release -p:ToolkitDir="$PWD/_deps"
+
+      - name: Publish Artifact (COM3D2)
+        uses: actions/upload-artifact@v7
+        with:
+          name: COM3D2.ShortMenuVanillaDatabase.Plugin
+          path: COM3D2.ShortMenuVanillaDatabase.Plugin/bin/Release/COM3D2/net35/COM3D2.ShortMenuVanillaDatabase.Plugin.dll
+          if-no-files-found: error
+
+      - name: Build COM3D2.5 (Unity 2022.3, net48)
+        run: dotnet build COM3D2.ShortMenuVanillaDatabase.Plugin.slnx -c COM3D25_UNITY_2022-Release -p:ToolkitDir="$PWD/_deps"
+
+      - name: Publish Artifact (COM3D2.5)
+        uses: actions/upload-artifact@v7
+        with:
+          name: COM3D25.ShortMenuVanillaDatabase.Plugin
+          path: COM3D2.ShortMenuVanillaDatabase.Plugin/bin/Release/COM3D25/net48/COM3D25.ShortMenuVanillaDatabase.Plugin.dll
+          if-no-files-found: error
