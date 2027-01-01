@@ -19,6 +19,15 @@ namespace ShortMenuVanillaDatabase
 		public List<CacheFile.MenuStub> MenusList => _cache.MenusList;
 		public bool Done { get; private set; }
 		private bool _started;
+		private readonly Dictionary<string, int> _mounts;
+
+		public MenuDatabaseReplacement() : this(new Dictionary<string, int>()) { }
+
+		internal MenuDatabaseReplacement(Dictionary<string, int> mounts)
+		{
+			_mounts = new Dictionary<string, int>(mounts, StringComparer.OrdinalIgnoreCase);
+		}
+
 		private CacheFile _cache = new CacheFile();
 		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v3.json");
 
@@ -59,8 +68,8 @@ namespace ShortMenuVanillaDatabase
 				updated++;
 			}
 			var parsed = watch.ElapsedMilliseconds;
-			cache.ResolveMenus();
-			ShortMenuVanillaDatabase.PLogger.LogInfo($"ARC scan={scanned} ms ({files.Count}), cache read={read - scanned} ms, reload={parsed - read} ms ({updated} updated, {removed.Length} removed), index={watch.ElapsedMilliseconds - parsed} ms");
+			cache.ResolveMenus(new ArcCompare(_mounts));
+			ShortMenuVanillaDatabase.PLogger.LogInfo($"ARC scan={scanned} ms ({files.Count} paths, {_mounts.Count} mount records), cache read={read - scanned} ms, reload={parsed - read} ms ({updated} updated, {removed.Length} removed), index={watch.ElapsedMilliseconds - parsed} ms");
 			if (updated != 0 || removed.Length != 0) SaveCache(cache);
 			ShortMenuVanillaDatabase.PLogger.LogInfo($"Database worker finished at {watch.ElapsedMilliseconds} ms");
 			return cache;
@@ -156,16 +165,29 @@ namespace ShortMenuVanillaDatabase
 			return archive;
 		}
 
-		private static Dictionary<string, FileInfo> GetAllArcsToLoad(string linked)
+		private Dictionary<string, FileInfo> GetAllArcsToLoad(string linked)
 		{
 			var result = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
 			// Visit the highest priority mount first so a linked GameData_20 keeps its logical path.
-			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var seen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 			var roots = new List<string> { Path.Combine(Paths.GameRootPath, "GameData"), Path.Combine(Paths.GameRootPath, "GameData_20") };
 			if (!string.IsNullOrEmpty(linked)) roots.Add(Path.Combine(linked, "GameData"));
 			foreach (var root in roots)
 			{
-				if (!Directory.Exists(root) || !seen.Add(PhysicalRoot(root))) continue;
+				if (!Directory.Exists(root)) continue;
+				var physical = PhysicalRoot(root);
+				if (seen.TryGetValue(physical, out var preferred))
+				{
+					// A physical directory may be mounted via both linked roots at different times.
+					foreach (var file in result.Values)
+					{
+						if (!string.Equals(file.DirectoryName, preferred, StringComparison.OrdinalIgnoreCase)) continue;
+						if (_mounts.TryGetValue(Path.Combine(root, file.Name), out var alias)
+							&& (!_mounts.TryGetValue(file.FullName, out var rank) || rank < alias)) _mounts[file.FullName] = alias;
+					}
+					continue;
+				}
+				seen.Add(physical, Path.GetFullPath(root));
 				foreach (var file in new DirectoryInfo(root).GetFiles("*.arc"))
 				{
 					if (!file.Name.EndsWith(".arc", StringComparison.OrdinalIgnoreCase)) continue;

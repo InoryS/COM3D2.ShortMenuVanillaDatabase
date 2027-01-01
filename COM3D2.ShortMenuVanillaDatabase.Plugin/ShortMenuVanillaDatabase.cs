@@ -4,6 +4,7 @@ using HarmonyLib;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.IO;
 
 namespace ShortMenuVanillaDatabase
 {
@@ -17,7 +18,7 @@ namespace ShortMenuVanillaDatabase
 
 		public static MenuDatabaseReplacement Database;
 
-		private static readonly Dictionary<MenuDataBase, int> IndexToRead = new Dictionary<MenuDataBase, int>();
+		private static int _index;
 
 		private void Awake()
 		{
@@ -40,6 +41,39 @@ namespace ShortMenuVanillaDatabase
 			Harmony.CreateAndPatchAll(typeof(ShortMenuVanillaDatabase));
 		}
 
+		// Capture the game's successful mounts. PathList order, versioned patches and parts2
+		// can all differ from lexical filename order. FileSystemOld is a separate namespace.
+		private static readonly Dictionary<string, int> MountOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+		private static string _baseDirectory;
+		private static int _sequence;
+
+		[HarmonyPatch(typeof(GameUty), nameof(GameUty.UpdateFileSystemPath))]
+		[HarmonyPrefix]
+		private static void BeginMounts()
+		{
+			MountOrder.Clear();
+			_sequence = 0;
+			_baseDirectory = Paths.GameRootPath;
+		}
+
+		[HarmonyPatch(typeof(FileSystemArchive), nameof(FileSystemArchive.SetBaseDirectory))]
+		[HarmonyPostfix]
+		private static void SetBase(FileSystemArchive __instance, string __0, bool __result)
+		{
+			if (__result && ReferenceEquals(__instance, GameUty.FileSystem)) _baseDirectory = __0;
+		}
+
+		[HarmonyPatch(typeof(FileSystemArchive), nameof(FileSystemArchive.AddArchive))]
+		[HarmonyPostfix]
+		private static void RecordMount(FileSystemArchive __instance, string __0, bool __result)
+		{
+			if (!__result || !ReferenceEquals(__instance, GameUty.FileSystem) || string.IsNullOrEmpty(__0)) return;
+			var name = Path.GetFileName(__0);
+			if (!name.StartsWith("menu", StringComparison.OrdinalIgnoreCase) && !name.StartsWith("parts", StringComparison.OrdinalIgnoreCase)) return;
+			var path = Path.GetFullPath(Path.Combine(_baseDirectory ?? Paths.GameRootPath, __0));
+			MountOrder[path] = ++_sequence;
+		}
+
 		private static MenuDataBase _owner;
 
 		[HarmonyPatch(typeof(MenuDataBase), MethodType.Constructor, typeof(IntPtr), typeof(EnumData), typeof(EnumData))]
@@ -49,7 +83,8 @@ namespace ShortMenuVanillaDatabase
 			PLogger.LogDebug("Created the database...");
 
 			_owner = __instance;
-			Database = new MenuDatabaseReplacement();
+			_index = 0;
+			Database = new MenuDatabaseReplacement(MountOrder);
 		}
 
 		internal static void UseGameDatabase(MenuDatabaseReplacement failed)
@@ -86,7 +121,6 @@ namespace ShortMenuVanillaDatabase
 		[HarmonyPrefix]
 		private static void DisposeVar(MenuDataBase __instance)
 		{
-			IndexToRead.Remove(__instance);
 			if (!ReferenceEquals(__instance, _owner)) return;
 			_owner = null;
 			Database = null;
@@ -107,7 +141,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool SetIndexToRead(ref int __0, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			IndexToRead[__instance] = __0;
+			_index = __0;
 			return false;
 		}
 
@@ -126,7 +160,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetVersion(ref int __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Version;
+			__result = Database.MenusList[_index].Version;
 
 			return false;
 		}
@@ -146,7 +180,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool MenuName(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].FileName;
+			__result = Database.MenusList[_index].FileName;
 
 			return false;
 		}
@@ -166,7 +200,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetSrcFileName(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].PathInMenu;
+			__result = Database.MenusList[_index].PathInMenu;
 
 			return false;
 		}
@@ -176,7 +210,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetName(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Name;
+			__result = Database.MenusList[_index].Name;
 
 			return false;
 		}
@@ -186,7 +220,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetCategory(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Category.ToString();
+			__result = Database.MenusList[_index].Category.ToString();
 
 			return false;
 		}
@@ -196,7 +230,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetInfoText(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Description;
+			__result = Database.MenusList[_index].Description;
 
 			return false;
 		}
@@ -206,7 +240,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetMenuName(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Name;
+			__result = Database.MenusList[_index].Name;
 
 			return false;
 		}
@@ -216,7 +250,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetItemInfoText(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Description;
+			__result = Database.MenusList[_index].Description;
 
 			return false;
 		}
@@ -226,7 +260,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetCategoryMpnText(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Category.ToString();
+			__result = Database.MenusList[_index].Category.ToString();
 
 			return false;
 		}
@@ -236,7 +270,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetCategoryMpn(ref int __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = (int)Database.MenusList[IndexToRead[__instance]].Category;
+			__result = (int)Database.MenusList[_index].Category;
 
 			return false;
 		}
@@ -246,7 +280,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetColorSetMpn(ref int __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = (int)Database.MenusList[IndexToRead[__instance]].ColorSetMpn;
+			__result = (int)Database.MenusList[_index].ColorSetMpn;
 
 			return false;
 		}
@@ -256,7 +290,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetMenuNameInColorSet(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].ColorSetMenu;
+			__result = Database.MenusList[_index].ColorSetMenu;
 
 			return false;
 		}
@@ -266,7 +300,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetMultiColorId(ref int __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = (int)Database.MenusList[IndexToRead[__instance]].MultiColorId;
+			__result = (int)Database.MenusList[_index].MultiColorId;
 
 			return false;
 		}
@@ -276,7 +310,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetIconS(ref string __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Icon;
+			__result = Database.MenusList[_index].Icon;
 
 			return false;
 		}
@@ -286,7 +320,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetSaveItem(MenuDataBase __instance, ref string __result)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].SaveItem ?? string.Empty;
+			__result = Database.MenusList[_index].SaveItem ?? string.Empty;
 
 			return false;
 		}
@@ -296,7 +330,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetBoDelOnly(ref bool __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].DelMenu;
+			__result = Database.MenusList[_index].DelMenu;
 
 			return false;
 		}
@@ -306,7 +340,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetPriority(ref float __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Priority;
+			__result = Database.MenusList[_index].Priority;
 
 			return false;
 		}
@@ -316,7 +350,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetIsMan(ref bool __result, ref MenuDataBase __instance)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].ManMenu;
+			__result = Database.MenusList[_index].ManMenu;
 
 			return false;
 		}
@@ -326,7 +360,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetIsCollabo(MenuDataBase __instance, ref bool __result)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = Database.MenusList[IndexToRead[__instance]].Collabo;
+			__result = Database.MenusList[_index].Collabo;
 
 			return false;
 		}

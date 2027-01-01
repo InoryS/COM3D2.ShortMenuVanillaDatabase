@@ -18,12 +18,15 @@ namespace ShortMenuVanillaDatabase
 
 		[JsonIgnore] public List<MenuStub> MenusList = new List<MenuStub>();
 
-		internal void ResolveMenus()
+		private ArcCompare _priority = ArcCompare.Instance;
+
+		internal void ResolveMenus(ArcCompare priority = null)
 		{
+			if (priority != null) _priority = priority;
 			_byName = null;
 			MenusList.Clear();
 			var paths = new List<string>(Archives.Keys);
-			paths.Sort(ArcCompare.Instance);
+			paths.Sort(_priority);
 			foreach (var path in paths)
 			{
 				foreach (var menu in Archives[path].Menus)
@@ -56,14 +59,14 @@ namespace ShortMenuVanillaDatabase
 		public bool ShouldAddMenuFile(string filename, string sourceArc)
 		{
 			return !ByName.TryGetValue(filename, out var index)
-				|| ArcCompare.Instance.Compare(sourceArc, MenusList[index].SourceArc) >= 0;
+				|| _priority.Compare(sourceArc, MenusList[index].SourceArc) >= 0;
 		}
 
 		public bool TryAddMenuFile(MenuStub cacheEntry, string sourceArc)
 		{
 			if (ByName.TryGetValue(cacheEntry.FileName, out var index))
 			{
-				if (ArcCompare.Instance.Compare(sourceArc, MenusList[index].SourceArc) < 0) return false;
+				if (_priority.Compare(sourceArc, MenusList[index].SourceArc) < 0) return false;
 				MenusList[index] = cacheEntry;
 			}
 			else
