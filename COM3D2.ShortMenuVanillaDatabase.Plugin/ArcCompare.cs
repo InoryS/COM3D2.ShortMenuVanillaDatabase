@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using System;
 using System.Collections.Generic;
 
@@ -10,46 +10,17 @@ namespace ShortMenuVanillaDatabase
 
 		public int Compare(string path1, string path2)
 		{
-			if (path1 is null)
-			{
-				throw new ArgumentNullException(nameof(path1));
-			}
-			if (path2 is null)
-			{
-				throw new ArgumentNullException(nameof(path2));
-			}
+			if (path1 == null) throw new ArgumentNullException(nameof(path1));
+			if (path2 == null) throw new ArgumentNullException(nameof(path2));
+			var priority = Priority(path1).CompareTo(Priority(path2));
+			return priority != 0 ? priority : StringComparer.OrdinalIgnoreCase.Compare(path1, path2);
+		}
 
-			if (path1.Contains(Paths.GameRootPath + "\\GameData\\") ^ path2.Contains(Paths.GameRootPath + "\\GameData\\"))
-			{
-				if (path1.Contains(Paths.GameRootPath + "\\GameData\\"))
-				{
-					return 1;
-				}
-
-				return -1;
-			}
-
-			if (path1.Contains(Paths.GameRootPath + "\\GameData_20\\") ^ path2.Contains(Paths.GameRootPath + "\\GameData_20\\"))
-			{
-				if (path1.Contains(Paths.GameRootPath + "\\GameData_20\\"))
-				{
-					return 1;
-				}
-
-				return -1;
-			}
-
-			if (path1.Contains(GameMain.Instance.CMSystem.CM3D2Path + "\\GameData\\") ^ path2.Contains(GameMain.Instance.CMSystem.CM3D2Path + "\\GameData\\"))
-			{
-				if (path1.Contains(GameMain.Instance.CMSystem.CM3D2Path + "\\GameData\\"))
-				{
-					return 1;
-				}
-
-				return -1;
-			}
-
-			return string.CompareOrdinal(path1, path2);
+		private static int Priority(string path)
+		{
+			if (path.StartsWith(Paths.GameRootPath + @"\GameData\", StringComparison.OrdinalIgnoreCase)) return 2;
+			if (path.StartsWith(Paths.GameRootPath + @"\GameData_20\", StringComparison.OrdinalIgnoreCase)) return 1;
+			return 0;
 		}
 	}
 }

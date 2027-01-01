@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using System;
 using System.Collections.Generic;
@@ -12,15 +12,14 @@ namespace ShortMenuVanillaDatabase
 
 		public CacheFile()
 		{
-			CachedLoadedAndDatedArcs = new Dictionary<string, DateTime>();
+			CachedLoadedAndDatedArcs = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 			MenusList = new List<MenuStub>();
 		}
 
 		public bool RemoveAllTracesOfArc(string arc)
 		{
-			arc = arc.ToLower();
 			var result1 = CachedLoadedAndDatedArcs.Remove(arc);
-			var result2 = MenusList.RemoveAll(menu => menu.SourceArc.ToLower().Equals(arc));
+			var result2 = MenusList.RemoveAll(menu => string.Equals(menu.SourceArc, arc, StringComparison.OrdinalIgnoreCase));
 
 			return result1 || result2 > 0;
 		}
@@ -34,7 +33,7 @@ namespace ShortMenuVanillaDatabase
 					continue;
 				}
 
-				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) == -1)
+				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) < 0)
 				{
 					return false;
 				}
@@ -54,7 +53,7 @@ namespace ShortMenuVanillaDatabase
 					continue;
 				}
 
-				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) != -1)
+				if (ArcCompare.Instance.Compare(sourceArc, curElement.SourceArc) >= 0)
 				{
 					MenusList.Remove(curElement);
 				}
