@@ -1,4 +1,4 @@
-﻿using BepInEx;
+using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 using System;
@@ -16,11 +16,12 @@ using System.Security.Permissions;
 namespace ShortMenuVanillaDatabase
 {
 	//This is the metadata set for your plugin.
-	[BepInPlugin("ShortMenuVanillaDatabase", "ShortMenuVanillaDatabase", "1.3.2")]
+	[BepInPlugin("ShortMenuVanillaDatabase", "ShortMenuVanillaDatabase", PluginVersion)]
 	[SuppressMessage("ReSharper", "InconsistentNaming")]
 	[SuppressMessage("ReSharper", "RedundantAssignment")]
 	public class ShortMenuVanillaDatabase : BaseUnityPlugin
 	{
+		public const string PluginVersion = "1.4.0";
 		public static ShortMenuVanillaDatabase This;
 
 		//Static var for the PLogger so you can log from other classes.
