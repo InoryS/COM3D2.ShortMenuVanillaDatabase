@@ -1,5 +1,5 @@
-﻿using BepInEx;
-using CM3D2.Toolkit.Guest4168Branch.MultiArcLoader;
+using BepInEx;
+using CM3D2.Toolkit.Guest4168Branch.Arc;
 using Newtonsoft.Json;
 using System;
 using System.Collections;
@@ -9,348 +9,159 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using UnityEngine;
 
 namespace ShortMenuVanillaDatabase
 {
 	public class MenuDatabaseReplacement
 	{
-		public List<CacheFile.MenuStub> MenusList => _cachedFile.MenusList;
-
+		public List<CacheFile.MenuStub> MenusList => _cache.MenusList;
 		public bool Done { get; private set; }
-
-		private readonly string _cachePath = Paths.CachePath + "\\ShortMenuVanillaDatabase.json";
-		private static CacheFile _cachedFile;
+		private bool _started;
+		private CacheFile _cache = new CacheFile();
+		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v2.json");
 
 		public IEnumerator StartLoading()
 		{
-			if (Done)
+			if (_started) yield break;
+			_started = true;
+			var watch = Stopwatch.StartNew();
+			var linked = GameMain.Instance.CMSystem.CM3D2Path;
+			var worker = Task.Factory.StartNew(() => Load(linked, watch));
+			while (!worker.IsCompleted) yield return null;
+			if (worker.IsFaulted || worker.IsCanceled)
 			{
+				ShortMenuVanillaDatabase.PLogger.LogError($"Database load failed, starting game analysis: {worker.Exception}");
+				ShortMenuVanillaDatabase.UseGameDatabase(this);
 				yield break;
 			}
-
-			ShortMenuVanillaDatabase.PLogger.LogInfo("Starting Analysis of arc files...");
-
-			var stopwatch = new Stopwatch();
-			stopwatch.Start();
-
-			/*
-            // var getArcsToLoadTask = new Task<Dictionary<string, DateTime>>(GetAllArcsToLoad);
-            //getArcsToLoadTask.RunSynchronously();
-
-            var arcsToLoad = GetAllArcsToLoad();
-
-            var processArcsToLoadWithCache = ContinuationFunction(arcsToLoad);
-
-			ContinuationFunction2(processArcsToLoadWithCache, stopwatch);
-
-            Done = true;
-
-			_cachedFile.CachedLoadedAndDatedArcs = processArcsToLoadWithCache;
-			File.WriteAllText(_cachePath, JsonConvert.SerializeObject(_cachedFile, Formatting.Indented))
-			*/
-			var getArcsToLoadTask = Task.Factory.StartNew(GetAllArcsToLoad);
-			var processArcsToLoadWithCache = getArcsToLoadTask.ContinueWith(loadArcs =>
-			{
-				var loadedArcs = loadArcs.Result;
-
-				//There's no cache file to load. Just load every file then.
-				if (File.Exists(_cachePath) == false)
-				{
-					_cachedFile = new CacheFile();
-					return loadedArcs;
-				}
-
-				var sCachedFile = File.ReadAllText(_cachePath);
-				_cachedFile = JsonConvert.DeserializeObject<CacheFile>(sCachedFile) ?? new CacheFile();
-				var arcsToReload = new Dictionary<string, DateTime>();
-
-				if (_cachedFile.CachedLoadedAndDatedArcs is null || _cachedFile.MenusList is null)
-				{
-					return loadedArcs;
-				}
-
-				foreach (var pair in _cachedFile.CachedLoadedAndDatedArcs.ToArray())
-				{
-					//This arc was removed!
-					if (loadedArcs.ContainsKey(pair.Key) == false)
-					{
-						ShortMenuVanillaDatabase.PLogger.LogDebug($"Removing {pair.Key} as it's missing!");
-						_cachedFile.RemoveAllTracesOfArc(pair.Key);
-						continue;
-					}
-
-					//Arc hasn't changed!
-					if (loadedArcs[pair.Key] == pair.Value)
-					{
-						continue;
-					}
-
-					_cachedFile.RemoveAllTracesOfArc(pair.Key);
-					arcsToReload[pair.Key] = pair.Value;
-				}
-
-				var newArcsToReload =
-					loadedArcs.Where(arc => _cachedFile.CachedLoadedAndDatedArcs.Keys.Contains(arc.Key) == false);
-
-				return arcsToReload.Concat(newArcsToReload).ToDictionary(r => r.Key, t => t.Value);
-			}, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.AttachedToParent);
-
-			var loadAndAmend = processArcsToLoadWithCache.ContinueWith(arcsProcessTask =>
-			{
-				var arcsToLoad = arcsProcessTask.Result.Keys.ToArray();
-
-				if (arcsToLoad.Length <= 0)
-				{
-					return;
-				}
-
-				ShortMenuVanillaDatabase.PLogger.LogInfo($"Reloading {arcsToLoad.Length} arc files!");
-
-				var cmArcs = arcsToLoad
-					.Where(r => r.ToLower().StartsWith(GameMain.Instance.CMSystem.CM3D2Path,
-						StringComparison.OrdinalIgnoreCase)).ToArray();
-				var com20Arcs = arcsToLoad
-					.Where(r => r.ToLower().StartsWith($"{Paths.GameRootPath}\\GameData_20",
-						StringComparison.OrdinalIgnoreCase)).ToArray();
-				var comArcs = arcsToLoad.Except(cmArcs).Except(com20Arcs).ToArray();
-
-				var arcFileExplorer = new MultiArcLoader(cmArcs, com20Arcs, comArcs, new string[0],
-					Math.Max(Environment.ProcessorCount, 1), MultiArcLoader.LoadMethod.Single, true, false,
-					MultiArcLoader.Exclude.Voice | MultiArcLoader.Exclude.BG | MultiArcLoader.Exclude.CSV |
-					MultiArcLoader.Exclude.Motion | MultiArcLoader.Exclude.Sound);
-
-				arcFileExplorer.LoadArcs();
-
-				if (arcFileExplorer.arc.Files.Count <= 0)
-				{
-					return;
-				}
-
-				var filesInArc =
-					arcFileExplorer.arc.Files.Values.Where(val =>
-							val.Name.ToLower()
-								.EndsWith(".menu") &&
-							!val.Name.ToLower()
-								.Contains("_mekure_") &&
-							!val.Name.ToLower()
-								.Contains("_zurashi_")
-						)
-						.ToArray();
-
-				var filesToLoad = filesInArc.OrderBy(f => arcFileExplorer.GetContentsArcFilePath(f)).ToArray();
-
-				foreach (var fileInArc in filesToLoad)
-				{
-					var arcFile = arcFileExplorer.GetContentsArcFilePath(fileInArc);
-
-					if (_cachedFile.ShouldAddMenuFile(fileInArc.Name, arcFile) == false)
-					{
-						//Main.PLogger.LogDebug($"Skipping {fileInArc.Name} @ {arcFile}");
-						continue;
-					}
-
-					var data = fileInArc.Pointer.Decompress();
-
-					if (ReadInternalMenuFile(fileInArc.Name, data.Data, out var menuStub) == false)
-					{
-						ShortMenuVanillaDatabase.PLogger.LogError($"Failed to load {fileInArc.Name} from {arcFile}.");
-						continue;
-					}
-
-					menuStub.SourceArc = arcFile;
-
-					if (_cachedFile.TryAddMenuFile(menuStub, arcFile) == false)
-					{
-						//Main.PLogger.LogDebug($"Won't add {menuStub.FileName} from {arcFile} because it surmised it's lower in priority.");
-					}
-				}
-
-				arcFileExplorer.Dispose();
-
-				ShortMenuVanillaDatabase.PLogger.LogInfo($"Done processing {filesToLoad.Length} menu files @ {stopwatch.Elapsed}");
-			}, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.AttachedToParent);
-
-			yield return new WaitWhile(() => loadAndAmend.IsCompleted == false);
-
-			if (loadAndAmend.IsFaulted)
-			{
-				if (loadAndAmend.Exception?.InnerException != null)
-				{
-					throw loadAndAmend.Exception.InnerException;
-				}
-			}
-
+			_cache = worker.Result;
 			Done = true;
-
-			_cachedFile.CachedLoadedAndDatedArcs = getArcsToLoadTask.Result;
-			File.WriteAllText(_cachePath, JsonConvert.SerializeObject(_cachedFile, Formatting.Indented));
-
-			stopwatch.Stop();
-			ShortMenuVanillaDatabase.PLogger.LogInfo($"Completely done @ {stopwatch.Elapsed}");
+			ShortMenuVanillaDatabase.PLogger.LogInfo($"Database ready: {MenusList.Count} menus, main thread resumed at {watch.ElapsedMilliseconds} ms");
 		}
 
-		private static void ContinuationFunction2(Dictionary<string, DateTime> arcsProcessTask, Stopwatch stopwatch)
+		private CacheFile Load(string linked, Stopwatch watch)
 		{
-			var arcsToLoad = arcsProcessTask.Keys.ToArray();
-
-			if (arcsToLoad.Length <= 0)
+			var files = GetAllArcsToLoad(linked);
+			var scanned = watch.ElapsedMilliseconds;
+			var cache = ReadCache();
+			var read = watch.ElapsedMilliseconds;
+			var removed = cache.Archives.Keys.Where(path => !files.ContainsKey(path)).ToArray();
+			foreach (var path in removed) cache.Archives.Remove(path);
+			var updated = 0;
+			foreach (var pair in files)
 			{
-				return;
+				var info = pair.Value;
+				if (cache.Archives.TryGetValue(pair.Key, out var arc)
+					&& arc.Modified == info.LastWriteTimeUtc && arc.Length == info.Length) continue;
+				cache.Archives[pair.Key] = ReadArchive(info);
+				updated++;
 			}
-
-			ShortMenuVanillaDatabase.PLogger.LogInfo($"Reloading {arcsToLoad.Length} arc files!");
-
-			var cmArcs = arcsToLoad
-				.Where(r => r.ToLower().StartsWith(GameMain.Instance.CMSystem.CM3D2Path,
-					StringComparison.OrdinalIgnoreCase)).ToArray();
-			var com20Arcs = arcsToLoad
-				.Where(r => r.ToLower().StartsWith($"{Paths.GameRootPath}\\GameData_20",
-					StringComparison.OrdinalIgnoreCase)).ToArray();
-			var comArcs = arcsToLoad.Except(cmArcs).Except(com20Arcs).ToArray();
-
-			var arcFileExplorer = new MultiArcLoader(cmArcs, com20Arcs, comArcs, new string[0],
-				2, MultiArcLoader.LoadMethod.Single, true, false,
-				MultiArcLoader.Exclude.Voice | MultiArcLoader.Exclude.BG | MultiArcLoader.Exclude.CSV |
-				MultiArcLoader.Exclude.Motion | MultiArcLoader.Exclude.Sound);
-
-			arcFileExplorer.LoadArcs();
-
-			if (arcFileExplorer.arc.Files.Count <= 0)
-			{
-				return;
-			}
-
-			var filesInArc =
-				arcFileExplorer.arc.Files.Values.Where(val =>
-						val.Name.ToLower()
-							.EndsWith(".menu") &&
-						!val.Name.ToLower()
-							.Contains("_mekure_") &&
-						!val.Name.ToLower()
-							.Contains("_zurashi_")
-					)
-					.ToArray();
-
-			var filesToLoad = filesInArc.OrderBy(f => arcFileExplorer.GetContentsArcFilePath(f)).ToArray();
-
-			foreach (var fileInArc in filesToLoad)
-			{
-				var arcFile = arcFileExplorer.GetContentsArcFilePath(fileInArc);
-
-				if (_cachedFile.ShouldAddMenuFile(fileInArc.Name, arcFile) == false)
-				{
-					//Main.PLogger.LogDebug($"Skipping {fileInArc.Name} @ {arcFile}");
-					continue;
-				}
-
-				var data = fileInArc.Pointer.Decompress();
-
-				if (ReadInternalMenuFile(fileInArc.Name, data.Data, out var menuStub) == false)
-				{
-					ShortMenuVanillaDatabase.PLogger.LogError($"Failed to load {fileInArc.Name} from {arcFile}.");
-					continue;
-				}
-
-				menuStub.SourceArc = arcFile;
-
-				if (_cachedFile.TryAddMenuFile(menuStub, arcFile) == false)
-				{
-					//Main.PLogger.LogDebug($"Won't add {menuStub.FileName} from {arcFile} because it surmised it's lower in priority.");
-				}
-			}
-
-			arcFileExplorer.Dispose();
-
-			ShortMenuVanillaDatabase.PLogger.LogInfo($"Done processing {filesToLoad.Length} menu files @ {stopwatch.Elapsed}");
+			var parsed = watch.ElapsedMilliseconds;
+			cache.ResolveMenus();
+			ShortMenuVanillaDatabase.PLogger.LogInfo($"ARC scan={scanned} ms ({files.Count}), cache read={read - scanned} ms, reload={parsed - read} ms ({updated} updated, {removed.Length} removed), index={watch.ElapsedMilliseconds - parsed} ms");
+			if (updated != 0 || removed.Length != 0) SaveCache(cache);
+			ShortMenuVanillaDatabase.PLogger.LogInfo($"Database worker finished at {watch.ElapsedMilliseconds} ms");
+			return cache;
 		}
 
-		private Dictionary<string, DateTime> ContinuationFunction(Dictionary<string, DateTime> loadArcs)
+		private static JsonSerializer Serializer()
 		{
-			var loadedArcs = loadArcs;
-
-			//There's no cache file to load. Just load every file then.
-			if (File.Exists(_cachePath) == false)
-			{
-				_cachedFile = new CacheFile();
-				return loadedArcs;
-			}
-
-			var sCachedFile = File.ReadAllText(_cachePath);
-			_cachedFile = JsonConvert.DeserializeObject<CacheFile>(sCachedFile) ?? new CacheFile();
-			var arcsToReload = new Dictionary<string, DateTime>();
-
-			if (_cachedFile.CachedLoadedAndDatedArcs is null || _cachedFile.MenusList is null)
-			{
-				return loadedArcs;
-			}
-
-			foreach (var pair in _cachedFile.CachedLoadedAndDatedArcs.ToArray())
-			{
-				//This arc was removed!
-				if (loadedArcs.ContainsKey(pair.Key) == false)
-				{
-					ShortMenuVanillaDatabase.PLogger.LogDebug($"Removing {pair.Key} as it's missing!");
-					_cachedFile.RemoveAllTracesOfArc(pair.Key);
-					continue;
-				}
-
-				//Arc hasn't changed!
-				if (loadedArcs[pair.Key] == pair.Value)
-				{
-					continue;
-				}
-
-				_cachedFile.RemoveAllTracesOfArc(pair.Key);
-				arcsToReload[pair.Key] = pair.Value;
-			}
-
-			var newArcsToReload = loadedArcs.Where(arc => _cachedFile.CachedLoadedAndDatedArcs.Keys.Contains(arc.Key) == false);
-
-			return arcsToReload.Concat(newArcsToReload).ToDictionary(r => r.Key, t => t.Value);
+			var serializer = new JsonSerializer { CheckAdditionalContent = true };
+			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
+			return serializer;
 		}
 
-		private static Dictionary<string, DateTime> GetAllArcsToLoad()
+		private CacheFile ReadCache()
 		{
-			var currentlyLoadedAndDatedArcs = new Dictionary<string, DateTime>(3);
-
-			var pathsToLoad = new List<string>
+			if (!File.Exists(_cachePath)) return new CacheFile();
+			try
 			{
-				$"{Paths.GameRootPath}\\GameData"
-			};
-
-			if (!string.IsNullOrEmpty(GameMain.Instance.CMSystem.CM3D2Path))
-			{
-				pathsToLoad.Add(GameMain.Instance.CMSystem.CM3D2Path + "\\GameData");
-			}
-
-			if (Directory.Exists($"{Paths.GameRootPath}\\GameData_20"))
-			{
-				pathsToLoad.Add($"{Paths.GameRootPath}\\GameData_20");
-			}
-
-			//This loop handles the listing of arcs within the above directories.
-			foreach (var s in pathsToLoad)
-			{
-				//Gets all arc files in the directories that match our filters..
-				var arcFilesLoaded = Directory.GetFiles(s)
-					.Where(t =>
-						(
-							Path.GetFileName(t).StartsWith("menu", StringComparison.OrdinalIgnoreCase)
-							|| Path.GetFileName(t).StartsWith("parts", StringComparison.OrdinalIgnoreCase)
-						)
-						&& t.EndsWith(".arc", StringComparison.OrdinalIgnoreCase)
-					)
-					.ToArray();
-
-				//Gets the write time for each arc file to track any modifications.
-				foreach (var arc in arcFilesLoaded)
+				using (var reader = File.OpenText(_cachePath))
+				using (var json = new JsonTextReader(reader))
 				{
-					currentlyLoadedAndDatedArcs[arc] = File.GetLastWriteTimeUtc(arc);
+					var cache = Serializer().Deserialize<CacheFile>(json);
+					if (cache == null || cache.Archives.Values.Any(arc => arc == null || arc.Menus.Exists(menu => string.IsNullOrEmpty(menu?.FileName))))
+						throw new InvalidDataException("Invalid archive or menu entry");
+					return cache;
 				}
 			}
+			catch (Exception error)
+			{
+				ShortMenuVanillaDatabase.PLogger.LogWarning($"Rebuilding unreadable ARC cache: {error.Message}");
+				return new CacheFile();
+			}
+		}
 
-			return currentlyLoadedAndDatedArcs;
+		private void SaveCache(CacheFile cache)
+		{
+			var timer = Stopwatch.StartNew();
+			var temporary = _cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+			try
+			{
+				using (var writer = File.CreateText(temporary)) Serializer().Serialize(writer, cache);
+				var serialized = timer.ElapsedMilliseconds;
+				if (File.Exists(_cachePath)) File.Replace(temporary, _cachePath, null);
+				else File.Move(temporary, _cachePath);
+				ShortMenuVanillaDatabase.PLogger.LogInfo($"ARC cache write={serialized} ms, publish={timer.ElapsedMilliseconds - serialized} ms");
+			}
+			catch (Exception error)
+			{
+				ShortMenuVanillaDatabase.PLogger.LogWarning($"ARC cache write failed: {error.Message}");
+				try { File.Delete(temporary); }
+				catch (Exception cleanup) { ShortMenuVanillaDatabase.PLogger.LogWarning(cleanup.Message); }
+			}
+		}
+
+		private static CacheFile.Archive ReadArchive(FileInfo info)
+		{
+			var archive = new CacheFile.Archive { Modified = info.LastWriteTimeUtc, Length = info.Length };
+			// MultiArcLoader merges duplicates before exposing the files. Keep each ARC separate
+			// so a removed override can reveal a previously hidden menu on the next launch.
+			var filesystem = new ArcFileSystem();
+			try
+			{
+				if (!filesystem.LoadArc(info.FullName)) throw new InvalidDataException("Could not load " + info.FullName);
+				foreach (var file in filesystem.Files.Values)
+				{
+					var name = file.Name;
+					if (!name.EndsWith(".menu", StringComparison.OrdinalIgnoreCase)
+						|| name.IndexOf("_mekure_", StringComparison.OrdinalIgnoreCase) >= 0
+						|| name.IndexOf("_zurashi_", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+					var data = file.Pointer.Decompress();
+					try
+					{
+						if (ReadInternalMenuFile(name, data.Data, out var menu)) archive.Menus.Add(menu);
+						else ShortMenuVanillaDatabase.PLogger.LogWarning($"Skipping invalid menu {name} in {info.Name}");
+					}
+					finally { if (!ReferenceEquals(data, file.Pointer)) data.Dispose(); }
+				}
+			}
+			finally
+			{
+				foreach (var file in filesystem.Files.Values) file.Pointer?.Dispose();
+			}
+			info.Refresh();
+			if (archive.Modified != info.LastWriteTimeUtc || archive.Length != info.Length)
+				throw new IOException("Archive changed during indexing: " + info.FullName);
+			return archive;
+		}
+
+		private static Dictionary<string, FileInfo> GetAllArcsToLoad(string linked)
+		{
+			var result = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+			var roots = new List<string> { Path.Combine(Paths.GameRootPath, "GameData"), Path.Combine(Paths.GameRootPath, "GameData_20") };
+			if (!string.IsNullOrEmpty(linked)) roots.Add(Path.Combine(linked, "GameData"));
+			foreach (var root in roots)
+			{
+				if (!Directory.Exists(root)) continue;
+				foreach (var file in new DirectoryInfo(root).GetFiles("*.arc"))
+				{
+					if (!file.Name.EndsWith(".arc", StringComparison.OrdinalIgnoreCase)) continue;
+					if (file.Name.StartsWith("menu", StringComparison.OrdinalIgnoreCase) || file.Name.StartsWith("parts", StringComparison.OrdinalIgnoreCase))
+						result[file.FullName] = file;
+				}
+			}
+			return result;
 		}
 
 		private static bool ReadInternalMenuFile(string fStrMenuFileName, byte[] data, out CacheFile.MenuStub menuStub)
@@ -358,24 +169,11 @@ namespace ShortMenuVanillaDatabase
 			if (fStrMenuFileName == null) throw new ArgumentNullException(nameof(fStrMenuFileName));
 			menuStub = null;
 
-			MemoryStream dataStream;
-
-			try
-			{
-				dataStream = new MemoryStream(data);
-			}
-			catch (Exception ex)
-			{
-				ShortMenuVanillaDatabase.PLogger.LogError(string.Concat("The following menu file could not be read! (メニューファイルがが読み込めませんでした。): ", fStrMenuFileName, "\n\n", ex.Message, "\n", ex.StackTrace));
-
-				return false;
-			}
-
 			var cacheEntry = new CacheFile.MenuStub(fStrMenuFileName);
 
 			try
 			{
-				var binaryReader = new BinaryReader(dataStream, Encoding.UTF8);
+				using var binaryReader = new BinaryReader(new MemoryStream(data, false), Encoding.UTF8);
 				var text = binaryReader.ReadString();
 
 				if (!text.Equals("CM3D2_MENU"))

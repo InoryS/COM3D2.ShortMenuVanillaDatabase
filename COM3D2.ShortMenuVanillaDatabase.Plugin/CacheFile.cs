@@ -1,5 +1,4 @@
 using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
 using System;
 using System.Collections.Generic;
 
@@ -7,13 +6,29 @@ namespace ShortMenuVanillaDatabase
 {
 	public class CacheFile
 	{
-		public Dictionary<string, DateTime> CachedLoadedAndDatedArcs;
-		public List<MenuStub> MenusList;
+		[JsonProperty(Required = Required.Always)]
+		public Dictionary<string, Archive> Archives = new Dictionary<string, Archive>(StringComparer.OrdinalIgnoreCase);
 
-		public CacheFile()
+		public class Archive
 		{
-			CachedLoadedAndDatedArcs = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-			MenusList = new List<MenuStub>();
+			[JsonProperty(Required = Required.Always)] public DateTime Modified;
+			[JsonProperty(Required = Required.Always)] public long Length;
+			[JsonProperty(Required = Required.Always)] public List<MenuStub> Menus = new List<MenuStub>();
+		}
+
+		[JsonIgnore] public List<MenuStub> MenusList = new List<MenuStub>();
+
+		internal void ResolveMenus()
+		{
+			_byName = null;
+			MenusList.Clear();
+			var paths = new List<string>(Archives.Keys);
+			paths.Sort(ArcCompare.Instance);
+			foreach (var path in paths)
+			{
+				foreach (var menu in Archives[path].Menus)
+					TryAddMenuFile(menu, path);
+			}
 		}
 
 		private Dictionary<string, int> _byName;
@@ -33,9 +48,9 @@ namespace ShortMenuVanillaDatabase
 
 		public bool RemoveAllTracesOfArc(string arc)
 		{
-			_byName = null;
-			var removed = CachedLoadedAndDatedArcs.Remove(arc);
-			return MenusList.RemoveAll(menu => string.Equals(menu.SourceArc, arc, StringComparison.OrdinalIgnoreCase)) > 0 || removed;
+			if (!Archives.Remove(arc)) return false;
+			ResolveMenus();
+			return true;
 		}
 
 		public bool ShouldAddMenuFile(string filename, string sourceArc)
@@ -67,7 +82,7 @@ namespace ShortMenuVanillaDatabase
 				FileName = fileName;
 			}
 
-			public string FileName { get; set; }
+			[JsonProperty(Required = Required.Always)] public string FileName { get; set; }
 			public string PathInMenu { get; set; }
 			public ulong Hash { get; set; }
 			public string Name { get; set; }
@@ -75,22 +90,22 @@ namespace ShortMenuVanillaDatabase
 			public string Icon { get; set; }
 			public string Description { get; set; }
 
-			[JsonConverter(typeof(StringEnumConverter))]
+			[JsonProperty(Required = Required.Always)]
 			public MPN Category { get; set; }
 
-			[JsonConverter(typeof(StringEnumConverter))]
+			[JsonProperty(Required = Required.Always)]
 			public MPN ColorSetMpn { get; set; }
 
 			public string ColorSetMenu { get; set; }
 
-			[JsonConverter(typeof(StringEnumConverter))]
+			[JsonProperty(Required = Required.Always)]
 			public MaidParts.PARTS_COLOR MultiColorId { get; set; }
 
 			public bool DelMenu { get; set; }
 			public bool ManMenu { get; set; }
 			public float Priority { get; set; }
 			public bool LegacyMenu { get; set; }
-			public string SourceArc { get; set; }
+			[JsonIgnore] public string SourceArc { get; set; }
 		}
 	}
 }
