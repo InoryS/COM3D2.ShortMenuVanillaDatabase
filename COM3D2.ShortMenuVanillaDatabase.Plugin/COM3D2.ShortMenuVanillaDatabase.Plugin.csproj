@@ -26,7 +26,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <PackageReference Include="BepInEx.Core" Version="5.4.21" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" IncludeAssets="compile" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll" Private="false" />
     <Reference Include="CM3D2.Toolkit.Guest4168Branch" HintPath="$(PluginDir)/CM3D2.Toolkit.Guest4168Branch.dll" Private="false" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
@@ -39,6 +39,7 @@
     <PackageReference Include="UnityEngine.Modules" Version="2022.3.62" IncludeAssets="compile" />
   </ItemGroup>
   <Target Name="ValidateBuild" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(GameRoot)/COM3D2x64_Data/Managed/Newtonsoft.Json.dll')" Text="Set COM3D2Root and COM3D25Root to the corresponding game installations." />
     <Error Condition="'$(PluginVersion)' == ''" Text="Missing PluginVersion in ShortMenuVanillaDatabase.cs" />
     <Error Condition="'$(BuildType)' == '' or '$(Game)' == ''" Text="Unknown game configuration $(Configuration)" />
   </Target>
