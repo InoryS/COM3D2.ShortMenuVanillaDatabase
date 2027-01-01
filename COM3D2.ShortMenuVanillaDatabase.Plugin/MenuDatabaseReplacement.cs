@@ -8,6 +8,8 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using System.Threading.Tasks;
 
 namespace ShortMenuVanillaDatabase
@@ -149,11 +151,13 @@ namespace ShortMenuVanillaDatabase
 		private static Dictionary<string, FileInfo> GetAllArcsToLoad(string linked)
 		{
 			var result = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+			// Visit the highest priority mount first so a linked GameData_20 keeps its logical path.
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			var roots = new List<string> { Path.Combine(Paths.GameRootPath, "GameData"), Path.Combine(Paths.GameRootPath, "GameData_20") };
 			if (!string.IsNullOrEmpty(linked)) roots.Add(Path.Combine(linked, "GameData"));
 			foreach (var root in roots)
 			{
-				if (!Directory.Exists(root)) continue;
+				if (!Directory.Exists(root) || !seen.Add(PhysicalRoot(root))) continue;
 				foreach (var file in new DirectoryInfo(root).GetFiles("*.arc"))
 				{
 					if (!file.Name.EndsWith(".arc", StringComparison.OrdinalIgnoreCase)) continue;
@@ -162,6 +166,33 @@ namespace ShortMenuVanillaDatabase
 				}
 			}
 			return result;
+		}
+
+		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+		private static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share,
+			IntPtr security, FileMode mode, uint flags, IntPtr template);
+
+		[DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+		private static extern uint GetFinalPathNameByHandleW(SafeFileHandle handle, StringBuilder path, uint length, uint flags);
+
+		private static string PhysicalRoot(string root)
+		{
+			const uint backupSemantics = 0x02000000; // Open a directory handle without reading its contents.
+			var full = Path.GetFullPath(root);
+			if (Environment.OSVersion.Platform != PlatformID.Win32NT) return full;
+			try
+			{
+				using (var handle = CreateFileW(full, 0, FileShare.ReadWrite | FileShare.Delete,
+					IntPtr.Zero, FileMode.Open, backupSemantics, IntPtr.Zero))
+				{
+					if (handle.IsInvalid) return full;
+					var path = new StringBuilder(1024);
+					var size = GetFinalPathNameByHandleW(handle, path, (uint)path.Capacity, 0);
+					return size > 0 && size < path.Capacity ? path.ToString() : full;
+				}
+			}
+			catch (EntryPointNotFoundException) { return full; }
+			catch (DllNotFoundException) { return full; }
 		}
 
 		private static bool ReadInternalMenuFile(string fStrMenuFileName, byte[] data, out CacheFile.MenuStub menuStub)
