@@ -20,7 +20,7 @@ namespace ShortMenuVanillaDatabase
 		public bool Done { get; private set; }
 		private bool _started;
 		private CacheFile _cache = new CacheFile();
-		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v2.json");
+		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v3.json");
 
 		public IEnumerator StartLoading()
 		{
@@ -365,8 +365,8 @@ namespace ShortMenuVanillaDatabase
 								}
 							case "saveitem" when stringList.Length > 1:
 								{
-									var text11 = stringList[1];
-									if (string.IsNullOrEmpty(text11))
+									cacheEntry.SaveItem = stringList[1];
+									if (string.IsNullOrEmpty(cacheEntry.SaveItem))
 									{
 										ShortMenuVanillaDatabase.PLogger.LogWarning("SaveItem is either null or empty." + " @ " + fStrMenuFileName);
 									}
@@ -375,6 +375,10 @@ namespace ShortMenuVanillaDatabase
 								}
 							case "saveitem":
 								ShortMenuVanillaDatabase.PLogger.LogWarning("A saveitem entry exists with nothing set in the field @ " + fStrMenuFileName);
+								break;
+
+							case "collabo":
+								cacheEntry.Collabo = true;
 								break;
 
 							case "unsetitem":

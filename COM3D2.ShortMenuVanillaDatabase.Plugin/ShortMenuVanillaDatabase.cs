@@ -286,7 +286,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetSaveItem(MenuDataBase __instance, ref string __result)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = "";
+			__result = Database.MenusList[IndexToRead[__instance]].SaveItem ?? string.Empty;
 
 			return false;
 		}
@@ -326,7 +326,7 @@ namespace ShortMenuVanillaDatabase
 		private static bool GetIsCollabo(MenuDataBase __instance, ref bool __result)
 		{
 			if (!ReferenceEquals(__instance, _owner)) return true;
-			__result = false;
+			__result = Database.MenusList[IndexToRead[__instance]].Collabo;
 
 			return false;
 		}

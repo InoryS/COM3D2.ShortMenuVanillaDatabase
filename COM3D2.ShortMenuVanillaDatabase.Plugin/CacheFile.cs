@@ -99,7 +99,9 @@ namespace ShortMenuVanillaDatabase
 			public string ColorSetMenu { get; set; }
 
 			[JsonProperty(Required = Required.Always)]
-			public MaidParts.PARTS_COLOR MultiColorId { get; set; }
+			public MaidParts.PARTS_COLOR MultiColorId { get; set; } = MaidParts.PARTS_COLOR.NONE;
+			public string SaveItem { get; set; }
+			public bool Collabo { get; set; }
 
 			public bool DelMenu { get; set; }
 			public bool ManMenu { get; set; }
