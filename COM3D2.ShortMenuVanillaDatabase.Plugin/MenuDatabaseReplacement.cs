@@ -29,7 +29,7 @@ namespace ShortMenuVanillaDatabase
 		}
 
 		private CacheFile _cache = new CacheFile();
-		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v3.json");
+		private readonly string _cachePath = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v4.bin");
 
 		public IEnumerator StartLoading()
 		{
@@ -54,7 +54,7 @@ namespace ShortMenuVanillaDatabase
 		{
 			var files = GetAllArcsToLoad(linked);
 			var scanned = watch.ElapsedMilliseconds;
-			var cache = ReadCache();
+			var cache = ReadCache(out var writeRequired);
 			var read = watch.ElapsedMilliseconds;
 			var removed = cache.Archives.Keys.Where(path => !files.ContainsKey(path)).ToArray();
 			foreach (var path in removed) cache.Archives.Remove(path);
@@ -70,36 +70,43 @@ namespace ShortMenuVanillaDatabase
 			var parsed = watch.ElapsedMilliseconds;
 			cache.ResolveMenus(new ArcCompare(_mounts));
 			ShortMenuVanillaDatabase.PLogger.LogInfo($"ARC scan={scanned} ms ({files.Count} paths, {_mounts.Count} mount records), cache read={read - scanned} ms, reload={parsed - read} ms ({updated} updated, {removed.Length} removed), index={watch.ElapsedMilliseconds - parsed} ms");
-			if (updated != 0 || removed.Length != 0) SaveCache(cache);
+			if (writeRequired || updated != 0 || removed.Length != 0) SaveCache(cache);
 			ShortMenuVanillaDatabase.PLogger.LogInfo($"Database worker finished at {watch.ElapsedMilliseconds} ms");
 			return cache;
 		}
 
-		private static JsonSerializer Serializer()
+		private CacheFile ReadCache(out bool writeRequired)
 		{
-			var serializer = new JsonSerializer { CheckAdditionalContent = true };
-			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
-			return serializer;
-		}
-
-		private CacheFile ReadCache()
-		{
-			if (!File.Exists(_cachePath)) return new CacheFile();
+			writeRequired = true;
 			try
 			{
-				using (var reader = File.OpenText(_cachePath))
-				using (var json = new JsonTextReader(reader))
+				if (File.Exists(_cachePath))
 				{
-					var cache = Serializer().Deserialize<CacheFile>(json);
-					if (cache == null || cache.Archives.Values.Any(arc => arc == null || arc.Menus.Exists(menu => string.IsNullOrEmpty(menu?.FileName))))
-						throw new InvalidDataException("Invalid archive or menu entry");
+					var cache = ArchiveCache.Read(_cachePath);
+					writeRequired = false;
 					return cache;
 				}
+				var legacy = Path.Combine(Paths.CachePath, "ShortMenuVanillaDatabase.arcs.v3.json");
+				return File.Exists(legacy) ? ImportJson(legacy) : new CacheFile();
 			}
 			catch (Exception error)
 			{
 				ShortMenuVanillaDatabase.PLogger.LogWarning($"Rebuilding unreadable ARC cache: {error.Message}");
 				return new CacheFile();
+			}
+		}
+
+		private static CacheFile ImportJson(string path)
+		{
+			var serializer = new JsonSerializer { CheckAdditionalContent = true };
+			serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter { AllowIntegerValues = false });
+			using (var reader = File.OpenText(path))
+			using (var json = new JsonTextReader(reader))
+			{
+				var cache = serializer.Deserialize<CacheFile>(json);
+				if (cache == null || cache.Archives.Values.Any(arc => arc == null || arc.Menus.Exists(menu => string.IsNullOrEmpty(menu?.FileName))))
+					throw new InvalidDataException("Invalid archive or menu entry");
+				return cache;
 			}
 		}
 
@@ -109,7 +116,7 @@ namespace ShortMenuVanillaDatabase
 			var temporary = _cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
 			try
 			{
-				using (var writer = File.CreateText(temporary)) Serializer().Serialize(writer, cache);
+				ArchiveCache.Write(temporary, cache);
 				var serialized = timer.ElapsedMilliseconds;
 				if (File.Exists(_cachePath)) File.Replace(temporary, _cachePath, null);
 				else File.Move(temporary, _cachePath);
